@@ -48,6 +48,8 @@ test('only our GitHub release builds and incompatible-but-saved enabled state ma
   assert.equal(canAutoUpdate({ ...bundle, enabled: false }), false)
   assert.equal(canAutoUpdate({ ...bundle, enabled: false, error: { code: 'incompatible-version' } }), true)
   assert.equal(canAutoUpdate({ ...bundle, source: 'link:C:/work/dsh-reasoning-zh' }), false)
+  assert.equal(canAutoUpdate({ ...bundle, source: 'file:C:/Users/example/.dsh/cache/dsh-reasoning-zh-cn/dsh-reasoning-zh-cn-1.1.1.tgz' }), true)
+  assert.equal(canAutoUpdate({ ...bundle, source: 'file:C:/Users/example/.dsh/cache/dsh-reasoning-zh-cn/dsh-reasoning-zh-cn-updater-1.1.1.tgz' }), false)
   assert.equal(canAutoUpdate({ ...bundle, source: `${previous}?mirror=evil` }), false)
   assert.equal(canAutoUpdate({ ...bundle, name: 'some-other-plugin' }), false)
   assert.equal(canAutoUpdate({ ...bundle, error: { code: 'unsupported-platform' } }), false)
@@ -120,16 +122,43 @@ test('host restoration is detected and no redundant second install runs', async 
   })
 })
 
+test('rolls back a cached installation to the verified previous release', async () => {
+  await withCache(async cacheDir => {
+    const local = name => `file:${join(cacheDir, name).replaceAll('\\', '/')}`
+    const specs = []
+    let installed = { ...bundle, source: local(`${MAIN}-${from}.tgz`) }
+    const manager = {
+      listBundles: async () => installed ? [installed] : [],
+      removeBundle: async () => { installed = undefined; return { application: 'applied' } },
+      installBundle: async spec => {
+        specs.push(spec)
+        if (spec.endsWith('1.2.0.tgz')) {
+          installed = { ...bundle, version: '1.2.0', source: local(`${MAIN}-1.2.0.tgz`) }
+          return { application: 'failed', error: { code: 'network' } }
+        }
+        installed = bundle
+        return { application: 'applied' }
+      },
+    }
+    const result = await createUpdater(manager, { runtime: '0.4.0-rc.1', get: async url => url.endsWith('.tgz') ? fakeDownload(url) : fakeGet(url), cacheDir }).run()
+    assert.equal(result.status, 'restored')
+    assert.deepEqual(specs, [join(cacheDir, `${MAIN}-1.2.0.tgz`), join(cacheDir, `${MAIN}-${from}.tgz`)])
+  })
+})
+
 test('no matching build, offline, or ineligible source never calls removeBundle', async () => {
-  const manager = {
-    listBundles: async () => [{ ...bundle, enabled: false }],
-    removeBundle: async () => assert.fail('must not modify a manually disabled plugin'),
-    installBundle: async () => assert.fail('must not install'),
-  }
-  assert.equal((await createUpdater(manager, { runtime: '0.4.0-rc.1', fetch: fakeFetch }).run()).status, 'not-managed')
-  const ineligible = { ...manager, listBundles: async () => [{ ...bundle, version: '1.2.0', source: assetSpec('1.2.0') }] }
-  assert.equal((await createUpdater(ineligible, { runtime: '0.4.0-rc.1', fetch: fakeFetch }).run()).status, 'up-to-date')
-  assert.equal((await createUpdater(ineligible, { runtime: '0.4.0-rc.1', get: async () => { throw new Error('offline') } }).run()).status, 'offline')
+  await withCache(async cacheDir => {
+    const manager = {
+      listBundles: async () => [{ ...bundle, enabled: false }],
+      removeBundle: async () => assert.fail('must not modify a manually disabled plugin'),
+      installBundle: async () => assert.fail('must not install'),
+    }
+    assert.equal((await createUpdater(manager, { runtime: '0.4.0-rc.1', get: fakeGet, cacheDir }).run()).status, 'not-managed')
+    const ineligible = { ...manager, listBundles: async () => [{ ...bundle, version: '1.2.0', source: assetSpec('1.2.0') }] }
+    assert.equal((await createUpdater(ineligible, { runtime: '0.4.0-rc.1', get: fakeGet, cacheDir }).run()).status, 'up-to-date')
+    assert.equal((await createUpdater(ineligible, { runtime: '0.4.0-rc.1', get: async () => { throw new Error('offline') }, cacheDir }).run()).status, 'offline')
+    assert.equal(JSON.parse(await readFile(join(cacheDir, 'status.json'), 'utf8')).status, 'offline')
+  })
 })
 
 test('one running check is shared by simultaneous triggers', async () => {
@@ -159,7 +188,12 @@ test('rejects bad checksum before removing the installed plugin', async () => {
     assert.equal(result.status, 'failed')
     assert.equal(result.step, 'download')
     assert.match(result.error, /sha256 mismatch/)
-    assert.deepEqual(await readdir(cacheDir), [])
+    assert.deepEqual((await readdir(cacheDir)).sort(), ['status.json'])
+    const status = JSON.parse(await readFile(join(cacheDir, 'status.json'), 'utf8'))
+    assert.equal(status.schema, 1)
+    assert.equal(status.status, 'failed')
+    assert.equal(status.step, 'download')
+    assert.match(status.checkedAt, /^\d{4}-\d\d-\d\dT/)
   })
 })
 
@@ -185,7 +219,7 @@ test('reuses a previously verified tarball from the cache', async () => {
 test('downloads real public assets using verified TLS', { timeout: 30000 }, async () => {
   const urls = [
     ['https://api.github.com/repos/over12138/dsh-reasoning-zh-cn/releases/latest', { accept: 'application/vnd.github+json' }],
-    ['https://github.com/over12138/dsh-reasoning-zh-cn/releases/download/v1.1.0/compatibility.json', { accept: 'application/octet-stream' }],
+    ['https://github.com/over12138/dsh-reasoning-zh-cn/releases/download/v1.1.3/compatibility.json', { accept: 'application/octet-stream' }],
   ]
   const results = []
   for (const [url, options] of urls) {
@@ -204,8 +238,9 @@ test('updater registration is host-only and needs only pluginManager', async () 
   assert.deepEqual(pkg.files.sort(), ['README.md', 'cordis.patch.yml', 'icon.svg', 'index.js', 'locale/*.json', 'package.json', 'update.js'].filter(x => x !== 'package.json').sort())
 })
 
-test('runtime version comes from the host catalog, not an npm dependency', async () => {
-  const manager = { listBundles: async ({ names }) => names.includes('@deepseek-ai/dsh-experimental-voice-input-bundle')
+test('runtime version prefers the running host profile and falls back to its catalog', async () => {
+  assert.equal(await runningDshVersion({ profile: { runtimeVersion: '0.4.0-rc.1' }, listBundles: async () => assert.fail('must not query the catalog') }), '0.4.0-rc.1')
+  const manager = { profile: { runtimeVersion: 'not-a-version' }, listBundles: async ({ names }) => names.includes('@deepseek-ai/dsh-experimental-voice-input-bundle')
     ? [{ name: names[0], installTarget: { version: '0.9.8-rc.2' } }] : [] }
   assert.equal(await runningDshVersion(manager), '0.9.8-rc.2')
   assert.equal(await runningDshVersion({ listBundles: async () => [] }), undefined)
