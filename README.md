@@ -22,7 +22,7 @@
 ## 已验证
 
 - DSH `0.3.0-rc.5`：中文等级显示可用。
-- DSH `0.4.0-rc.1`：模型菜单显示「高」「低」「最高」等中文；已在本机验证更新组件自动替换主插件、更新后的中文显示及缓存来源上的后续更新与回滚逻辑。
+- DSH `0.4.0-rc.1`：模型菜单显示「高」「低」「最高」等中文；已在本机验证更新组件自动把主插件从 `1.1.2` 升级到 `1.1.4`，再从缓存中的安装来源升级到 `1.1.5`。升级后重载界面，中文显示正常；回滚到旧 Release 的逻辑有自动测试。
 - 检查状态保存在 `DSH_HOME/cache/dsh-reasoning-zh-cn/status.json`（默认 `~/.dsh/cache/dsh-reasoning-zh-cn/status.json`），包含运行时版本、是否有更新及失败原因。
 
 支持范围以各版本主插件 `engines.dsh` 为准。发布包、兼容清单和校验和由仓库脚本生成，不依赖 npm。
@@ -34,6 +34,6 @@ node --test tests/*.test.mjs
 node scripts/release.mjs dist
 ```
 
-更新 `packages/*/package.json` 的版本和根目录 `VERSION`，运行 `node --test tests/*.test.mjs` 和 `node scripts/release.mjs dist`，然后创建 GitHub Release 并上传 `dist/` 中的 `compatibility.json`、两个 `.tgz` 和校验和。默认构建会把清单历史写回仓库根目录的 `compatibility.json`；再次发布前必须先提交它或把它随发布说明更新到仓库。发布说明中记录新增 DSH 兼容版本。清单必须列出每个仍受支持的主插件旧版本及其 `compatibleWith`，供不同 DSH 版本选择更新目标。不要把带缺陷的安装包留在 Releases 中：修订必须递增版本，并仅保留经过格式校验的包。
+更新 `packages/*/package.json` 的版本和根目录 `VERSION`，运行 `node --test tests/*.test.mjs` 和 `node scripts/release.mjs dist`，然后创建 GitHub Release 并上传 `dist/` 中的 `compatibility.json`、两个 `.tgz` 和校验和。归档头使用固定时间戳，同一份源码重建应得到相同字节和校验和；默认构建会把清单历史写回仓库根目录的 `compatibility.json`，发布前需把它提交到仓库。发布说明中记录新增 DSH 兼容版本。清单必须列出每个仍受支持的主插件旧版本及其 `compatibleWith`，供不同 DSH 版本选择更新目标。不要把带缺陷的安装包留在 Releases 中：修订必须递增版本，并仅保留经过格式校验的包。
 
 主插件源码在 [`packages/dsh-reasoning-zh-cn`](packages/dsh-reasoning-zh-cn)，更新组件在 [`packages/dsh-reasoning-zh-updater`](packages/dsh-reasoning-zh-updater)。
