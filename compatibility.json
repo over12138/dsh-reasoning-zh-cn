@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "version": "1.1.5",
+  "version": "1.1.6",
   "dsh": [
     "0.4.0-rc.1",
     "0.3.0-rc.5"
@@ -42,6 +42,15 @@
         ],
         "asset": "dsh-reasoning-zh-cn-1.1.5.tgz",
         "sha256": "b72f19775d3e9a57f940ed51235bdcc80f7f31b82ba8dfce5a5e3091a5d8f996"
+      },
+      "1.1.6": {
+        "compatible": true,
+        "compatibleWith": [
+          "0.4.0-rc.1",
+          "0.3.0-rc.5"
+        ],
+        "asset": "dsh-reasoning-zh-cn-1.1.6.tgz",
+        "sha256": "df6e00815d4c079287aafdaf63d0c4d1ffdd4af077f86e0f40cfed6d2fd5338c"
       }
     },
     "dsh-reasoning-zh-cn-updater": {
@@ -68,6 +77,14 @@
         ],
         "asset": "dsh-reasoning-zh-cn-updater-1.1.5.tgz",
         "sha256": "a480fab9e8ddf2539c50f071353b7f663732338559e9774abb99a5589c45ee8e"
+      },
+      "1.1.6": {
+        "compatible": true,
+        "compatibleWith": [
+          "0.4.0-rc.1"
+        ],
+        "asset": "dsh-reasoning-zh-cn-updater-1.1.6.tgz",
+        "sha256": "58982067d271cc50f63fc2b66fe3c1b06ddfdb31273da754d14665fb5b83a5e7"
       }
     }
   }
