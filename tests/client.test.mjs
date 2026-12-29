@@ -84,8 +84,9 @@ function renderWrapped(entry, original, fixture) {
 
 /**
  * Minimal DSH slot lifecycle model. A declaration wakes inject() callbacks;
- * entry writes and removals notify subscribers. Both orders are exercised:
- * native declaration with its entry, and declaration followed by registration.
+ * entry writes and removals notify subscribers in a microtask, as DSH's core
+ * does. Both orders are exercised: native declaration with its entry, and
+ * declaration followed by registration.
  */
 function createHarness(legacy = false) {
   const record = {
@@ -98,6 +99,7 @@ function createHarness(legacy = false) {
   const declarationWaiters = new Set()
   const disposers = []
   let declared = false
+  let notificationPending = false
 
   const effect = callback => {
     const cleanup = callback()
@@ -108,7 +110,12 @@ function createHarness(legacy = false) {
     records,
     markDirty(key, target) {
       target.version++
-      for (const listener of [...target.listeners]) listener()
+      if (notificationPending) return
+      notificationPending = true
+      queueMicrotask(() => {
+        notificationPending = false
+        for (const listener of [...target.listeners]) listener()
+      })
     },
     isLive(entry) {
       return record.entries.includes(entry)
@@ -184,7 +191,12 @@ function createHarness(legacy = false) {
     for (const cleanup of disposers.reverse()) cleanup()
     disposers.length = 0
   }
-  return { ctx, record, apply, declare, addNative, removeNative, dispose, dictionaries }
+  const replaceNative = (entry, component) => {
+    entry.component = component
+    core.markDirty(SLOT, record)
+  }
+  const flush = () => new Promise(resolve => queueMicrotask(resolve))
+  return { ctx, record, apply, declare, addNative, removeNative, replaceNative, dispose, dictionaries, flush }
 }
 
 function nativeComponent() {
@@ -192,12 +204,13 @@ function nativeComponent() {
   return Original
 }
 
-test('cold start waits for a native declaration and wraps its selector when it registers', () => {
+test('cold start waits for a native declaration and wraps its selector when it registers', async () => {
   const h = createHarness()
   h.apply() // Our client module can run before the built-in model selector.
   assert.equal(h.record.entries.length, 0)
   const Original = nativeComponent()
   const entry = h.addNative(Original, { withDeclaration: true })
+  await h.flush()
   const fixture = directoryFixture()
   const props = renderWrapped(entry, Original, fixture)
   const presented = props.directory.getSnapshot()
@@ -218,13 +231,14 @@ test('cold start waits for a native declaration and wraps its selector when it r
   assert.equal(h.record.listeners.size, 0)
 })
 
-test('slot declaration before plugin load and native registration after plugin load both work', () => {
+test('slot declaration before plugin load and native registration after plugin load both work', async () => {
   const h = createHarness()
   h.apply()
   h.declare() // The parent already declared the slot, but native has not registered yet.
   assert.equal(h.record.entries.length, 0)
   const Original = nativeComponent()
   const entry = h.addNative(Original)
+  await h.flush()
   assert.notEqual(entry.component, Original)
   renderWrapped(entry, Original, directoryFixture())
   h.dispose()
@@ -234,22 +248,26 @@ test('slot declaration before plugin load and native registration after plugin l
   const First = nativeComponent()
   const registered = h2.addNative(First, { withDeclaration: true })
   h2.apply()
+  await h2.flush()
   assert.notEqual(registered.component, First)
   renderWrapped(registered, First, directoryFixture())
   h2.dispose()
   assert.equal(registered.component, First)
 })
 
-test('native selector reload is re-wrapped without stacking wrappers, and disposal restores only its own layer', () => {
+test('native selector reload is re-wrapped without stacking wrappers, and disposal restores only its own layer', async () => {
   const h = createHarness()
   const firstOriginal = nativeComponent()
   const first = h.addNative(firstOriginal, { withDeclaration: true })
   h.apply()
+  await h.flush()
   const firstWrapper = first.component
   h.removeNative(first)
+  await h.flush()
   assert.equal(first.component, firstOriginal)
   const secondOriginal = nativeComponent()
   const second = h.addNative(secondOriginal)
+  await h.flush()
   assert.notEqual(second.component, secondOriginal)
   assert.notEqual(second.component, firstWrapper)
   const fixture = directoryFixture()
@@ -259,11 +277,32 @@ test('native selector reload is re-wrapped without stacking wrappers, and dispos
   assert.equal(h.record.listeners.size, 0)
 })
 
-test('older hosts without reactive slot APIs keep the one-shot fallback and restore on unload', () => {
+test('replacing the native component on the same entry re-wraps once and restores the replacement', async () => {
+  const h = createHarness()
+  const firstOriginal = nativeComponent()
+  const entry = h.addNative(firstOriginal, { withDeclaration: true })
+  h.apply()
+  await h.flush()
+  const firstWrapper = entry.component
+  assert.notEqual(firstWrapper, firstOriginal)
+  const replacement = nativeComponent()
+  h.replaceNative(entry, replacement) // Updates the same entry in place and announces the change.
+  await h.flush()
+  const secondWrapper = entry.component
+  assert.notEqual(secondWrapper, replacement)
+  assert.notEqual(secondWrapper, firstWrapper)
+  renderWrapped(entry, replacement, directoryFixture())
+  h.dispose()
+  assert.equal(entry.component, replacement)
+  assert.equal(h.record.listeners.size, 0)
+})
+
+test('older hosts without reactive slot APIs keep the one-shot fallback and restore on unload', async () => {
   const h = createHarness(true)
   const Original = nativeComponent()
   const entry = h.addNative(Original, { withDeclaration: true })
   h.apply()
+  await h.flush()
   renderWrapped(entry, Original, directoryFixture())
   h.dispose()
   assert.equal(entry.component, Original)
