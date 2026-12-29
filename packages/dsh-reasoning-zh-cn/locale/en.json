@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Chinese reasoning levels",
+    "description": "Show default, current, and available reasoning levels in Chinese in the composer's model selector and reasoning menu. The level caption beside the button and related accessibility text are also localized; models and level settings are not changed."
+  }
+}
