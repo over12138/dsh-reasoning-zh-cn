@@ -156,8 +156,12 @@ async function readManifest(release, get) {
   return manifest
 }
 
-/** Ask the host's own listing (then the documented install env) for the exact running core version. */
+/** Read the exact running core version reported by the Host that owns this updater. */
 export async function runningDshVersion(manager) {
+  // The desktop Host exposes its profile context on the live pluginManager.
+  // Its version comes from the running app rather than this plugin or the profile.
+  const reported = manager?.profile?.runtimeVersion
+  if (typeof reported === 'string' && semver(reported) !== null) return reported
   const candidates = []
   if (typeof process.env.DSH_INSTALL_DIR === 'string' && process.env.DSH_INSTALL_DIR !== '') {
     candidates.push(join(process.env.DSH_INSTALL_DIR, 'package.json'))
@@ -213,6 +217,14 @@ export function createUpdater(manager, options = {}) {
   const log = options.log ?? (() => {})
   const get = options.get ?? httpsGet
   const cacheDir = options.cacheDir ?? join(process.env.DSH_HOME ?? join(homedir(), '.dsh'), 'cache', 'dsh-reasoning-zh-cn')
+  const statusFile = options.statusFile ?? join(cacheDir, 'status.json')
+  async function record(result) {
+    try {
+      await mkdir(dirname(statusFile), { recursive: true })
+      await writeFile(statusFile, JSON.stringify({ schema: 1, checkedAt: new Date().toISOString(), ...result }, null, 2) + '\n')
+    } catch { /* the status file is diagnostic only; it never decides an update */ }
+    return result
+  }
   async function run() {
     const bundles = await manager.listBundles({ names: [MAIN] })
     const bundle = bundles.find(item => item.name === MAIN)
@@ -253,7 +265,9 @@ export function createUpdater(manager, options = {}) {
         return { status: 'restored', runtime, from, to, error: errorText(installed?.error), application: present.enabled ? 'applied' : 'restored-by-host' }
       }
       if (present) await manager.removeBundle(MAIN)
-      const previousTarball = isReleaseSource(bundle.source, from) ? await materialize(from, manifest.packages[MAIN][from], get, cacheDir) : bundle.source
+      const previousTarball = isReleaseSource(bundle.source, from) || isLocalReleaseTarball(bundle.source, from)
+        ? await materialize(from, manifest.packages[MAIN][from], get, cacheDir)
+        : bundle.source
       rollback = await manager.installBundle(previousTarball, { enabled: true, saveExact: true, expected: { name: MAIN, version: from } })
     } catch (error) { rollback = { application: 'failed', error: { message: errorText(error) } } }
     if (succeeded(rollback)) return { status: 'restored', runtime, from, to, error: errorText(installed?.error), application: rollback.application }
@@ -261,7 +275,7 @@ export function createUpdater(manager, options = {}) {
   }
   return {
     run() {
-      if (!active) active = run().catch(error => ({ status: 'failed', error: errorText(error) })).then(result => { last = result; return result }).finally(() => { active = undefined })
+      if (!active) active = run().catch(error => ({ status: 'failed', error: errorText(error) })).then(record).then(result => { last = result; return result }).finally(() => { active = undefined })
       return active
     },
     get last() { return last },
