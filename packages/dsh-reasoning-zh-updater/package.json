@@ -1,0 +1,23 @@
+{
+  "name": "dsh-reasoning-zh-cn-updater",
+  "version": "1.1.0",
+  "description": "独立更新组件：仅为「推理等级中文显示」插件从 GitHub Releases 获取兼容版本，不依赖 npm。",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "engines": { "dsh": ">=0.4.0-rc.1" },
+  "exports": {
+    ".": "./index.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": ["index.js", "update.js", "cordis.patch.yml", "locale/*.json", "icon.svg", "README.md"],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/over12138/dsh-reasoning-zh-cn.git",
+    "directory": "packages/dsh-reasoning-zh-updater"
+  },
+  "dsh": {
+    "bundle": { "patch": "./cordis.patch.yml" }
+  }
+}
