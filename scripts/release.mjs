@@ -1,4 +1,4 @@
-// Build release assets locally and in GitHub Actions. No registry is involved.
+// Build release assets locally. No registry or remote CI is involved.
 import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -102,7 +102,11 @@ for (const [name, dir] of packages) {
   manifest.packages[name][version] = info
   console.log(`Built ${asset}: ${archive.length} bytes, ${files.length} files`)
 }
-await writeFile(join(out, 'compatibility.json'), JSON.stringify(manifest, null, 2) + '\n')
+const manifestText = JSON.stringify(manifest, null, 2) + '\n'
+await writeFile(join(out, 'compatibility.json'), manifestText)
+// The standard dist build also refreshes the checked-in history seed so the
+// next release carries every earlier compatibility declaration forward.
+if (out === join(root, 'dist')) await writeFile(join(root, 'compatibility.json'), manifestText)
 await writeFile(join(out, 'SHA256SUMS.txt'), await Promise.all((await readdir(out)).sort().map(async name => {
   const bytes = await readFile(join(out, name))
   return `${createHash('sha256').update(bytes).digest('hex')}  ${name}`
