@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "version": "1.1.2",
+  "dsh": [
+    "0.4.0-rc.1",
+    "0.3.0-rc.5"
+  ],
+  "packages": {
+    "dsh-reasoning-zh-cn": {
+      "1.1.2": {
+        "compatible": true,
+        "compatibleWith": [
+          "0.4.0-rc.1",
+          "0.3.0-rc.5"
+        ],
+        "asset": "dsh-reasoning-zh-cn-1.1.2.tgz",
+        "sha256": "84f008f851356f215f0e51d2f35d981ed4c4d719a58a46671e7ab3f3c5ba15dd"
+      }
+    },
+    "dsh-reasoning-zh-cn-updater": {}
+  }
+}
