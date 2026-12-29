@@ -22,8 +22,8 @@ const prior = process.argv[3] ? JSON.parse(await readFile(resolve(process.argv[3
 await rm(out, { recursive: true, force: true })
 await mkdir(out, { recursive: true })
 
-// A minimal deterministic ustar writer. Package contents are already static ESM;
-// no transpilation or dependency installation is required on CI or by users.
+// A minimal ustar writer for our static ESM package files. Every release is
+// round-tripped through the standard tar reader by tests/release.test.mjs.
 function tar(files) {
   const blocks = []
   for (const { name, data } of files) {
@@ -40,7 +40,9 @@ function tar(files) {
     header.write('0', 156, 1, 'ascii')
     header.write('ustar\0', 257, 6, 'ascii')
     header.write('00', 263, 2, 'ascii')
-    header.write(`${[...header.subarray(148, 156)].reduce((sum, byte) => sum + byte, 0).toString(8).padStart(6, '0')}\0 `, 148, 8, 'ascii')
+    // The checksum field is eight ASCII spaces while summing the header.
+    const checksum = [...header].reduce((sum, byte) => sum + byte, 0)
+    header.write(`${checksum.toString(8).padStart(6, '0')}\0 `, 148, 8, 'ascii')
     blocks.push(header, data, Buffer.alloc((512 - (data.length % 512)) % 512))
   }
   blocks.push(Buffer.alloc(1024))
@@ -93,6 +95,7 @@ for (const [name, dir] of packages) {
   const compatibleWith = tested.filter(dsh => satisfies(dsh, pkg.engines?.dsh))
   if (compatibleWith.length === 0) throw new Error(`no tested DSH release satisfies ${name} engines.dsh`)
   const info = { compatible: true, compatibleWith, asset, sha256: createHash('sha256').update(archive).digest('hex') }
+  manifest.packages[name] ??= {}
   manifest.packages[name][version] = info
   console.log(`Built ${asset}: ${archive.length} bytes, ${files.length} files`)
 }
