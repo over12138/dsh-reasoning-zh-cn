@@ -1,6 +1,6 @@
 {
   "name": "dsh-reasoning-zh-cn",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "description": "将模型推理等级名称显示为中文，保留模型选择、等级 ID 和请求行为。",
   "private": true,
   "type": "module",
