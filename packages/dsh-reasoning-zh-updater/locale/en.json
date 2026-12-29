@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Chinese reasoning levels · updater",
+    "description": "A separate background updater for the Chinese reasoning levels plugin. It checks GitHub Releases and selects a stable build compatible with the running DSH version. No npm account, no DSH changes, and no updates to other plugins."
+  }
+}
