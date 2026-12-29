@@ -282,3 +282,15 @@ export function createUpdater(manager, options = {}) {
     stop() { stopped = true },
   }
 }
+
+/**
+ * Start a timer from the same root context DSH's own Plugin Manager callers use.
+ * HMR loads plugins inside its AsyncLocalStorage transaction. Timers created there
+ * inherit that store; calling Plugin Manager from them later fails with
+ * "HMR transactions cannot be nested". The HMR service uses executing.exit() for
+ * this (see watchConfig); without HMR, run the timer directly.
+ */
+export function outsideHmrTransaction(ctx, startTimer) {
+  const executing = ctx.get?.('hmr')?.executing
+  return typeof executing?.exit === 'function' ? executing.exit(startTimer) : startTimer()
+}
