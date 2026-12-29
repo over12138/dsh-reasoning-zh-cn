@@ -24,7 +24,7 @@ DSH 的「插件 → 添加插件」可接受 HTTPS `.tgz` 地址，也可以下
 - DSH `0.3.0-rc.5`：中文等级显示可用。
 - DSH `0.4.0-rc.1`：模型菜单显示「高」「低」「最高」等中文。
 
-支持范围以各版本主插件 `engines.dsh` 为准。标签 `v*` 通过 GitHub Actions 生成发布包、兼容清单和校验和，不依赖 npm。
+支持范围以各版本主插件 `engines.dsh` 为准。发布包、兼容清单和校验和由仓库脚本生成，不依赖 npm。
 
 ## 开发与发布
 
@@ -33,6 +33,6 @@ node --test tests/*.test.mjs
 node scripts/release.mjs dist
 ```
 
-更新 `packages/*/package.json` 的版本和根目录 `VERSION`，提交并推送标签 `vX.Y.Z`，工作流会运行测试、构建 `.tgz` 并创建 GitHub Release。手动上传时须同时上传 `compatibility.json` 和两个 `.tgz`。
+更新 `packages/*/package.json` 的版本和根目录 `VERSION`，运行测试和构建脚本，然后创建 GitHub Release 并上传 `dist/` 中的 `compatibility.json`、两个 `.tgz` 和校验和。发布说明中记录新增 DSH 兼容版本。
 
 主插件源码在 [`packages/dsh-reasoning-zh-cn`](packages/dsh-reasoning-zh-cn)，更新组件在 [`packages/dsh-reasoning-zh-updater`](packages/dsh-reasoning-zh-updater)。
