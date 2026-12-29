@@ -24,6 +24,9 @@ await mkdir(out, { recursive: true })
 
 // A minimal ustar writer for our static ESM package files. Every release is
 // round-tripped through the standard tar reader by tests/release.test.mjs.
+// Fixed header timestamps make rebuilding the same sources byte-identical;
+// the Git tag and GitHub Release, not file mtimes, record when it shipped.
+const ARCHIVE_MTIME = 499162500n
 function tar(files) {
   const blocks = []
   for (const { name, data } of files) {
@@ -35,7 +38,7 @@ function tar(files) {
     header.write('0000000\0', 108, 8, 'ascii')
     header.write('0000000\0', 116, 8, 'ascii')
     header.write(`${data.length.toString(8).padStart(11, '0')}\0`, 124, 12, 'ascii')
-    header.write(`${Math.floor(Date.now() / 1000).toString(8).padStart(11, '0')}\0`, 136, 12, 'ascii')
+    header.write(`${ARCHIVE_MTIME.toString(8).padStart(11, '0')}\0`, 136, 12, 'ascii')
     header.fill(32, 148, 156)
     header.write('0', 156, 1, 'ascii')
     header.write('ustar\0', 257, 6, 'ascii')
