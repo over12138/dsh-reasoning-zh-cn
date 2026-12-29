@@ -42,68 +42,123 @@ window.__ModuleLoader__.load({
       return changed ? { ...model, reasoning: { ...reasoning, efforts } } : model;
     }
 
+    function makeWrapper(Original, defaultText) {
+      function LocalizedModelSelect(props) {
+        const directory = props.directory;
+        const state = useSyncExternalStore(
+          listener => directory.subscribe(listener),
+          () => directory.getSnapshot(),
+        );
+        const groups = useMemo(() => state.groups.map(group => ({
+          ...group,
+          models: group.models.map(model => localizeModel(model, defaultText)),
+        })), [state.groups]);
+        const retainedEffort = typeof state.retainedEffort === 'string'
+          ? label(state.retainedEffort, defaultText)
+          : state.retainedEffort;
+        const localizedState = useMemo(
+          () => ({ ...state, groups, retainedEffort }),
+          [state, groups, retainedEffort],
+        );
+        // The original selector reads and subscribes to its injected directory.
+        // Keep every write path untouched; only present translated display state.
+        const localizedDirectory = useMemo(() => ({
+          subscribe: listener => directory.subscribe(listener),
+          getSnapshot: () => localizedState,
+        }), [directory, localizedState]);
+        const render = props.t;
+        const translate = useCallback((key, params) => {
+          if (key === 'effort.providerDefault') return defaultText;
+          return render(key, params);
+        }, [render]);
+        return React.createElement(Original, {
+          ...props,
+          directory: localizedDirectory,
+          t: translate,
+        });
+      }
+      return LocalizedModelSelect;
+    }
+
+    function install(ctx, defaultText) {
+      const slots = ctx.slots;
+      const core = slots?._core;
+      if (!slots || !core || typeof slots.entriesOfSlot !== 'function') return;
+
+      const invalidate = () => {
+        const record = core.records?.get(SLOT);
+        if (record && typeof core.markDirty === 'function') core.markDirty(SLOT, record);
+      };
+      const isNative = entry => typeof entry?.component === 'function'
+        && (entry.module ?? entry.options?.module) === MODEL_SELECTOR;
+
+      // `slots.inject` runs synchronously when the slot is already declared and
+      // otherwise waits for the declaration, following the caller's lifetime.
+      // The subscription handles the native entry arriving after the declaration.
+      function watch() {
+        let wrappedEntry;
+        let original;
+        let wrapper;
+
+        const detach = () => {
+          const entry = wrappedEntry;
+          const previousOriginal = original;
+          const previousWrapper = wrapper;
+          wrappedEntry = original = wrapper = undefined;
+          if (!entry) return;
+          if (entry.component === previousWrapper) entry.component = previousOriginal;
+          if (core.isLive?.(entry) !== false) invalidate();
+        };
+        const sync = () => {
+          const native = slots.entriesOfSlot(SLOT).find(isNative) ?? null;
+          if (wrappedEntry && (wrappedEntry !== native || native?.component !== wrapper)) detach();
+          if (!native) return;
+          if (wrappedEntry === native && native.component === wrapper) return;
+          original = native.component;
+          wrapper = makeWrapper(original, defaultText);
+          wrappedEntry = native;
+          native.component = wrapper;
+          invalidate();
+        };
+
+        const unsubscribe = typeof slots.subscribe === 'function' ? slots.subscribe(SLOT, sync) : undefined;
+        sync();
+        return () => {
+          unsubscribe?.();
+          detach();
+        };
+      }
+
+      if (typeof slots.inject === 'function' && typeof slots.subscribe === 'function') {
+        slots.inject(SLOT, watch);
+        return;
+      }
+
+      // Older DSH releases without the reactive slot lifecycle: retain the
+      // previous one-shot binding so that manual enable continues to work.
+      const record = core.records?.get(SLOT);
+      const native = record && slots.entriesOfSlot(SLOT).find(isNative);
+      if (!native) return;
+      const original = native.component;
+      const wrapper = makeWrapper(original, defaultText);
+      native.component = wrapper;
+      invalidate();
+      ctx.effect(() => () => {
+        if (native.component === wrapper) native.component = original;
+        invalidate();
+      });
+    }
+
     return {
       inject: ['slots', 'locale'],
       apply(ctx) {
-        const core = ctx.slots._core;
-        const record = core?.records?.get(SLOT);
-        const entries = ctx.slots.entriesOfSlot(SLOT);
-        const originalEntry = entries
-          .find(entry => (entry.module ?? entry.options?.module) === MODEL_SELECTOR);
-        const Original = originalEntry?.component;
-        if (!record || typeof Original !== 'function') return;
-
         const namespace = 'reasoning-zh';
         ctx.effect(() => ctx.locale.register(namespace, {
           zh: { default: '默认' },
           en: { default: '默认' },
         }));
         const t = ctx.locale.bind(namespace);
-
-        function LocalizedModelSelect(props) {
-          const directory = props.directory;
-          const state = useSyncExternalStore(
-            listener => directory.subscribe(listener),
-            () => directory.getSnapshot(),
-          );
-          const defaultText = t('default');
-          const groups = useMemo(() => state.groups.map(group => ({
-            ...group,
-            models: group.models.map(model => localizeModel(model, defaultText)),
-          })), [state.groups, defaultText]);
-          const retainedEffort = typeof state.retainedEffort === 'string'
-            ? label(state.retainedEffort, defaultText)
-            : state.retainedEffort;
-          const localizedState = useMemo(
-            () => ({ ...state, groups, retainedEffort }),
-            [state, groups, retainedEffort],
-          );
-          // The original selector reads and subscribes to its injected directory.
-          // Keep every write path untouched; only present translated display state.
-          const localizedDirectory = useMemo(() => ({
-            subscribe: listener => directory.subscribe(listener),
-            getSnapshot: () => localizedState,
-          }), [directory, localizedState]);
-          const render = props.t;
-          const translate = useCallback((key, params) => {
-            if (key === 'effort.providerDefault') return defaultText;
-            return render(key, params);
-          }, [render, defaultText]);
-          return React.createElement(Original, {
-            ...props,
-            directory: localizedDirectory,
-            t: translate,
-          });
-        }
-
-        originalEntry.component = LocalizedModelSelect;
-        core.markDirty(SLOT, record);
-        ctx.effect(() => () => {
-          if (originalEntry.component === LocalizedModelSelect) {
-            originalEntry.component = Original;
-          }
-          core.markDirty(SLOT, record);
-        });
+        install(ctx, t('default'));
       },
     };
   },
