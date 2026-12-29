@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import { gzipSync } from 'node:zlib'
+import { compareVersion } from '../packages/dsh-reasoning-zh-updater/update.js'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const out = resolve(process.argv[2] ?? join(root, 'dist'))
@@ -17,6 +18,7 @@ if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error('VERSION must be x.y.z')
 const tag = `v${version}`
 if (process.env.GITHUB_REF_NAME && process.env.GITHUB_REF_NAME !== tag) throw new Error(`tag ${process.env.GITHUB_REF_NAME} != ${tag}`)
 if (out === root || root.startsWith(`${out}\\`) || root.startsWith(`${out}/`)) throw new Error('output must be outside the repository')
+const prior = process.argv[3] ? JSON.parse(await readFile(resolve(process.argv[3]), 'utf8')) : undefined
 await rm(out, { recursive: true, force: true })
 await mkdir(out, { recursive: true })
 
@@ -52,7 +54,28 @@ async function walk(dir, prefix = '') {
   }))).flat()
 }
 
-const manifest = { schema: 1, version, dsh: ['0.4.0-rc.1', '0.3.0-rc.5'], packages: {} }
+const tested = ['0.4.0-rc.1', '0.3.0-rc.5']
+const manifest = { schema: 1, version, dsh: tested, packages: {} }
+// Preserve compatibility declarations of older releases from an existing manifest.
+// Each new package advertises only the tested DSH releases accepted by its
+// engines.dsh; bump engines and add a tested release when supporting a new DSH.
+if (prior && prior.packages) {
+  for (const [name, releases] of Object.entries(prior.packages)) {
+    if (manifest.packages[name] === undefined) manifest.packages[name] = {}
+    for (const [v, info] of Object.entries(releases)) {
+      if (!manifest.packages[name][v]) manifest.packages[name][v] = info
+    }
+  }
+}
+function satisfies(version, range) {
+  if (typeof range !== 'string' || range.trim() === '') return false
+  return range.trim().split(/\s+/).every(part => {
+    const m = /^(>=|<=|>|<|=)?(.+)$/.exec(part)
+    const cmp = m && compareVersion(version, m[2])
+    if (cmp === null) throw new Error(`unsupported engines.dsh range: ${range}`)
+    return ({ '>=': cmp >= 0, '<=': cmp <= 0, '>': cmp > 0, '<': cmp < 0, '=': cmp === 0, undefined: cmp === 0 })[m[1]]
+  })
+}
 for (const [name, dir] of packages) {
   const manifestPath = join(root, dir, 'package.json')
   const pkg = JSON.parse(await readFile(manifestPath, 'utf8'))
@@ -67,14 +90,10 @@ for (const [name, dir] of packages) {
   const archive = gzipSync(tar(files), { level: 9 })
   const asset = `${name}-${version}.tgz`
   await writeFile(join(out, asset), archive)
-  manifest.packages[name] = {
-    [version]: {
-      compatible: true,
-      compatibleWith: manifest.dsh,
-      asset,
-      sha256: createHash('sha256').update(archive).digest('hex'),
-    },
-  }
+  const compatibleWith = tested.filter(dsh => satisfies(dsh, pkg.engines?.dsh))
+  if (compatibleWith.length === 0) throw new Error(`no tested DSH release satisfies ${name} engines.dsh`)
+  const info = { compatible: true, compatibleWith, asset, sha256: createHash('sha256').update(archive).digest('hex') }
+  manifest.packages[name][version] = info
   console.log(`Built ${asset}: ${archive.length} bytes, ${files.length} files`)
 }
 await writeFile(join(out, 'compatibility.json'), JSON.stringify(manifest, null, 2) + '\n')
