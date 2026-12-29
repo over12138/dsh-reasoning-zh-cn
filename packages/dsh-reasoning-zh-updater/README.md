@@ -7,7 +7,8 @@
 - 安装后在 DSH Host 启动约 15 秒后检查一次 [本仓库的 GitHub Releases](https://github.com/over12138/dsh-reasoning-zh-cn/releases)。
 - 仅管理包名 `dsh-reasoning-zh-cn`，仅接受本仓库 `releases/download` 下的稳定版本 `.tgz`。
 - 读取发布的 `compatibility.json`，要求目标版本的 `compatible` 为 `true` 且 `compatibleWith` 精确包含当前 DSH 版本，才安装。
-- 使用 DSH 官方的 `pluginManager.listBundles`、`removeBundle`、`installBundle`，通过插件管理器串行更新、校验安装结果和失败恢复，不直接改 profile 文件。
+- 使用系统信任的根证书校验 HTTPS，从本仓库下载发布包并验证兼容清单里的 SHA-256，保存到 `DSH_HOME/cache/dsh-reasoning-zh-cn/`；不使用 `NODE_TLS_REJECT_UNAUTHORIZED=0`。
+- 使用 DSH 官方的 `pluginManager.listBundles`、`removeBundle`、`installBundle`，将校验过的本地安装包交给官方管理器安装、校验版本并恢复失败，不直接改 profile 文件。
 - 更新失败时恢复上次可用的 Release；不会自动重启 DSH。
 - 跳过手动停用的插件、本地目录安装、其他来源的包和其他插件；不更新自己。
 
@@ -18,3 +19,5 @@
 ## 限制
 
 自动更新依赖 DSH 公开的插件管理接口与 GitHub Releases 可访问性。若未来 DSH 破坏了该接口、无法启动更新组件本身，或 GitHub 不可达，需要手动安装新版更新组件或主插件。更新组件声明接受 `0.4.0-rc.1` 及之后版本；主插件只声明经过验证的范围，由更新组件负责替换为与当前 DSH 兼容的稳定发布。
+
+手动安装请下载 Release 中的 `.tgz`，在 DSH「插件 → 添加插件」填写本地绝对路径。本机 DSH 0.4 的内置下载器可能因证书链拒绝 GitHub CDN；更新器自带的下载器不依赖该系统信任差异。
