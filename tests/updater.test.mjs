@@ -5,7 +5,8 @@ import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createHash } from 'node:crypto'
-import { compareVersion, assetSpec, canAutoUpdate, chooseRelease, createUpdater, MAIN, httpsGet, runningDshVersion } from '../packages/dsh-reasoning-zh-updater/update.js'
+import { AsyncLocalStorage } from 'node:async_hooks'
+import { compareVersion, assetSpec, canAutoUpdate, chooseRelease, createUpdater, MAIN, httpsGet, runningDshVersion, outsideHmrTransaction } from '../packages/dsh-reasoning-zh-updater/update.js'
 
 const from = '1.1.1'
 const previous = assetSpec(from)
@@ -244,4 +245,18 @@ test('runtime version prefers the running host profile and falls back to its cat
     ? [{ name: names[0], installTarget: { version: '0.9.8-rc.2' } }] : [] }
   assert.equal(await runningDshVersion(manager), '0.9.8-rc.2')
   assert.equal(await runningDshVersion({ listBundles: async () => [] }), undefined)
+})
+
+test('timers start outside the HMR transaction, while hosts without HMR run them directly', async () => {
+  const executing = new AsyncLocalStorage()
+  const seen = []
+  await executing.run(true, () => new Promise(resolve => {
+    outsideHmrTransaction({ get: name => name === 'hmr' ? { executing } : undefined }, () => {
+      setTimeout(() => { seen.push(executing.getStore()); resolve() }, 1)
+    })
+  }))
+  assert.deepEqual(seen, [undefined])
+  let direct = false
+  outsideHmrTransaction({ get: () => undefined }, () => { direct = true })
+  assert.equal(direct, true)
 })
