@@ -66,3 +66,19 @@ test('release archives pass checksum validation and contain exactly the checked-
     }
   } finally { await rm(out, { recursive: true, force: true }) }
 })
+
+test('rebuilding the same release version produces byte-identical archives and manifest', { timeout: 30000 }, async () => {
+  const first = await mkdtemp(join(tmpdir(), 'dsh-reasoning-zh-release-a-'))
+  const second = await mkdtemp(join(tmpdir(), 'dsh-reasoning-zh-release-b-'))
+  try {
+    execFileSync(node, [join(root, 'scripts/release.mjs'), first], { stdio: 'inherit' })
+    await new Promise(resolve => setTimeout(resolve, 1100)) // A clock-based archive timestamp would now differ.
+    execFileSync(node, [join(root, 'scripts/release.mjs'), second], { stdio: 'inherit' })
+    for (const name of await readdir(first)) {
+      assert((await readFile(join(first, name))).equals(await readFile(join(second, name))), `${name} must be reproducible`)
+    }
+  } finally {
+    await rm(first, { recursive: true, force: true })
+    await rm(second, { recursive: true, force: true })
+  }
+})
