@@ -1,6 +1,6 @@
 {
   "name": "dsh-reasoning-zh-cn-updater",
-  "version": "1.1.4",
+  "version": "1.1.5",
   "description": "独立更新组件：仅为「推理等级中文显示」插件从 GitHub Releases 获取兼容版本，不依赖 npm。",
   "private": true,
   "type": "module",
