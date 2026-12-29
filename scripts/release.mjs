@@ -18,7 +18,7 @@ if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error('VERSION must be x.y.z')
 const tag = `v${version}`
 if (process.env.GITHUB_REF_NAME && process.env.GITHUB_REF_NAME !== tag) throw new Error(`tag ${process.env.GITHUB_REF_NAME} != ${tag}`)
 if (out === root || root.startsWith(`${out}\\`) || root.startsWith(`${out}/`)) throw new Error('output must be outside the repository')
-const prior = process.argv[3] ? JSON.parse(await readFile(resolve(process.argv[3]), 'utf8')) : undefined
+const prior = JSON.parse(await readFile(process.argv[3] ? resolve(process.argv[3]) : join(root, 'compatibility.json'), 'utf8'))
 await rm(out, { recursive: true, force: true })
 await mkdir(out, { recursive: true })
 
@@ -95,6 +95,9 @@ for (const [name, dir] of packages) {
   const compatibleWith = tested.filter(dsh => satisfies(dsh, pkg.engines?.dsh))
   if (compatibleWith.length === 0) throw new Error(`no tested DSH release satisfies ${name} engines.dsh`)
   const info = { compatible: true, compatibleWith, asset, sha256: createHash('sha256').update(archive).digest('hex') }
+  if (prior?.packages?.[name]?.[version] && JSON.stringify(prior.packages[name][version]) !== JSON.stringify(info)) {
+    throw new Error(`published ${name}@${version} differs; bump VERSION instead of replacing a release`)
+  }
   manifest.packages[name] ??= {}
   manifest.packages[name][version] = info
   console.log(`Built ${asset}: ${archive.length} bytes, ${files.length} files`)
