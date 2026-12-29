@@ -1,4 +1,4 @@
-import { createUpdater, MAIN } from './update.js'
+import { createUpdater, MAIN, outsideHmrTransaction } from './update.js'
 
 /** Only this bundle's companion plugin; no UI, no dependency installation, no other plugins. */
 export const inject = ['pluginManager']
@@ -25,12 +25,19 @@ export function apply(ctx, config = {}) {
   }
   // A fresh start checks once. Never block startup; an offline check simply skips.
   const delay = Number.isFinite(config.delayMs) && config.delayMs >= 0 ? Math.min(config.delayMs, 120_000) : 15_000
-  timer = setTimeout(tick, delay)
-  timer.unref?.()
+  // Never run Plugin Manager inside HMR's startup transaction. Timers inherit
+  // it, so start them outside; otherwise the manager rejects remove/install.
+  outsideHmrTransaction(ctx, () => {
+    timer = setTimeout(tick, delay)
+    timer.unref?.()
+  })
   if (config.intervalMs !== false && config.intervalMs !== undefined) {
     const interval = Number.isFinite(config.intervalMs) && config.intervalMs >= 60_000 ? Math.min(config.intervalMs, 86_400_000) : 3_600_000
-    const periodic = setInterval(tick, interval)
-    periodic.unref?.()
+    let periodic
+    outsideHmrTransaction(ctx, () => {
+      periodic = setInterval(tick, interval)
+      periodic.unref?.()
+    })
     ctx.effect(() => () => clearInterval(periodic), `${name}: periodic check`)
   }
   ctx.effect(() => () => {
