@@ -7,10 +7,10 @@ import { join } from 'node:path'
 import { createHash } from 'node:crypto'
 import { compareVersion, assetSpec, canAutoUpdate, chooseRelease, createUpdater, MAIN, httpsGet, runningDshVersion } from '../packages/dsh-reasoning-zh-updater/update.js'
 
-const from = '1.1.0'
+const from = '1.1.1'
 const previous = assetSpec(from)
 const manifest = { schema: 1, packages: { [MAIN]: {
-  '1.1.0': { compatible: true, compatibleWith: ['0.4.0-rc.1', '0.3.0-rc.5'], asset: `${MAIN}-1.1.0.tgz`, sha256: createHash('sha256').update('previous').digest('hex') },
+  '1.1.1': { compatible: true, compatibleWith: ['0.4.0-rc.1', '0.3.0-rc.5'], asset: `${MAIN}-1.1.1.tgz`, sha256: createHash('sha256').update('previous').digest('hex') },
   '1.2.0': { compatible: true, compatibleWith: ['0.4.0-rc.1'], asset: `${MAIN}-1.2.0.tgz`, sha256: createHash('sha256').update('next').digest('hex') },
   '1.3.0': { compatible: true, compatibleWith: ['0.5.0-rc.1'] },
   '1.4.0': { compatible: false, compatibleWith: ['0.4.0-rc.1'] },
@@ -37,7 +37,7 @@ test('semver prerelease precedence and strict stable selection', () => {
   assert.equal(chooseRelease(manifest, '0.4.0-rc.1', '1.2.0'), undefined)
   assert.equal(chooseRelease(manifest, '0.5.0-rc.1', from), '1.3.0')
   assert.equal(chooseRelease(manifest, '0.6.0', from), undefined)
-  assert.equal(chooseRelease({ packages: { [MAIN]: { '1.1.0': { compatible: true, compatibleWith: ['0.4.0-rc.1'] }, '1.2.0': { compatible: true, compatibleWith: ['0.4.0-rc.1'] }, '1.3.0': { compatible: true, compatibleWith: ['0.4.0-rc.1'], yanked: true } } } }, '0.4.0-rc.1', from), '1.3.0')
+  assert.equal(chooseRelease({ packages: { [MAIN]: { '1.1.1': { compatible: true, compatibleWith: ['0.4.0-rc.1'] }, '1.2.0': { compatible: true, compatibleWith: ['0.4.0-rc.1'] }, '1.3.0': { compatible: true, compatibleWith: ['0.4.0-rc.1'], yanked: true } } } }, '0.4.0-rc.1', from), '1.3.0')
   assert.equal(chooseRelease(null, '0.4.0-rc.1', from), undefined)
   assert.equal(assetSpec('1.2.0-rc.1'), undefined)
 })
@@ -103,7 +103,7 @@ test('failed install attempts to restore the original release', async () => {
   }
   const result = await createUpdater(manager, { runtime: '0.4.0-rc.1', get: async url => url.endsWith('.tgz') ? fakeDownload(url) : fakeGet(url), cacheDir }).run()
   assert.equal(result.status, 'restored')
-  assert.deepEqual(specs, [join(cacheDir, `${MAIN}-1.2.0.tgz`), join(cacheDir, `${MAIN}-1.1.0.tgz`)])
+  assert.deepEqual(specs, [join(cacheDir, `${MAIN}-1.2.0.tgz`), join(cacheDir, `${MAIN}-1.1.1.tgz`)])
   })
 })
 
